@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GYMADVISOR LTD | JAKK INTL — 3D Arena Office</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+
+  <!-- Three.js & OrbitControls (r128 stable CDN) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #e8eef5;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #0f172a;
+    }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+
+    #scene-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    .glass-hud {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    #agent-drawer {
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #agent-drawer.drawer-closed { transform: translateX(105%); }
+    #agent-drawer.drawer-open { transform: translateX(0); }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(226, 232, 240, 0.6); }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.4); border-radius: 999px; }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .pulse-live { animation: pulseDot 2s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+
+  <!-- Full-Viewport Three.js Canvas Container -->
+  <div id="scene-container"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[120] hidden opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="glass-hud px-4 py-2.5 rounded-full flex items-center gap-2 text-xs font-semibold text-slate-900 border border-slate-300">
+      <span id="toast-dot" class="w-2 h-2 rounded-full bg-slate-900"></span>
+      <span id="toast-text">Saved</span>
+    </div>
+  </div>
+
+  <!-- Top-Left Title Badge -->
+  <header class="fixed top-4 left-4 z-30 glass-hud rounded-2xl px-4 py-2.5 flex items-center gap-3 select-none">
+    <div id="brand-icon" class="w-9 h-9 rounded-xl bg-slate-900 text-white font-black text-base flex items-center justify-center shadow-md transition-colors">
+      G
+    </div>
+    <div>
+      <h1 id="brand-title" class="text-sm sm:text-base font-extrabold tracking-tight leading-none text-slate-900">
+        GYMADVISOR LTD
+        <span class="ml-1 text-[10px] font-mono-tech font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200 align-middle">HQ</span>
+      </h1>
+      <p class="text-[10px] font-mono-tech uppercase tracking-[0.14em] text-slate-500 mt-1">
+        Drag to orbit &middot; Scroll to zoom &middot; Click any desk
+      </p>
+    </div>
+  </header>
+
+  <!-- Top-Center Company Toggle -->
+  <div class="fixed top-4 left-1/2 -translate-x-1/2 z-30 glass-hud rounded-2xl p-1 flex items-center gap-1 select-none hidden md:flex">
+    <button id="toggle-gym" onclick="switchCompany('gym')"
+      class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold tracking-tight bg-slate-900 text-white shadow-sm cursor-pointer transition">
+      GYMADVISOR LTD
+    </button>
+    <button id="toggle-jakk" onclick="switchCompany('jakk')"
+      class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold tracking-tight text-slate-600 hover:text-slate-900 cursor-pointer transition">
+      JAKK INTL
+    </button>
+  </div>
+
+  <!-- Top-Right Action Buttons -->
+  <div class="fixed top-4 right-4 z-30 flex items-center gap-2">
+    <button onclick="resetCamera()"
+      class="glass-hud hover:bg-white rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-700 flex items-center gap-1.5 cursor-pointer transition">
+      <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+      </svg>
+      <span class="hidden sm:inline">Reset Camera</span>
+    </button>
+
+    <button id="config-btn" onclick="openConfigModal()"
+      class="rounded-xl px-3.5 py-2.5 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 shadow-md flex items-center gap-1.5 cursor-pointer transition">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+      </svg>
+      <span>Configure Dify Links</span>
+    </button>
+  </div>
+
+  <!-- Bottom-Left Active Agents Quick-Jump Bar -->
+  <nav id="agent-nav" class="fixed bottom-4 left-4 right-4 sm:right-auto z-30 glass-hud rounded-2xl p-2 flex items-center gap-1.5 overflow-x-auto max-w-full">
+    <span class="hidden md:inline-block text-[10px] font-mono-tech font-semibold text-slate-500 uppercase px-2 tracking-wider">Agents</span>
+    <button onclick="focusAgent('leo')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900/5 hover:bg-slate-900/10 text-slate-900 flex items-center gap-1.5 cursor-pointer shrink-0 transition">
+      <span class="w-2 h-2 rounded-full bg-slate-800 pulse-live"></span> <span id="nav-name-leo">Leo</span>
+    </button>
+    <button onclick="focusAgent('claire')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-800 flex items-center gap-1.5 cursor-pointer shrink-0 transition">
+      <span class="w-2 h-2 rounded-full bg-blue-600 pulse-live"></span> <span id="nav-name-claire">Claire</span>
+    </button>
+    <button onclick="focusAgent('maya')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-50 hover:bg-purple-100 text-purple-800 flex items-center gap-1.5 cursor-pointer shrink-0 transition">
+      <span class="w-2 h-2 rounded-full bg-purple-600 pulse-live"></span> <span id="nav-name-maya">Maya</span>
+    </button>
+    <button onclick="focusAgent('marcus')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center gap-1.5 cursor-pointer shrink-0 transition">
+      <span class="w-2 h-2 rounded-full bg-emerald-600 pulse-live"></span> <span id="nav-name-marcus">Marcus</span>
+    </button>
+    <button onclick="focusAgent('sam')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-50 hover:bg-sky-100 text-sky-800 border border-dashed border-sky-400 flex items-center gap-1.5 cursor-pointer shrink-0 transition">
+      <span class="w-2 h-2 rounded-full bg-sky-500"></span> <span id="nav-name-sam">Sam</span>
+    </button>
+  </nav>
+
+  <!-- Slide-Over Agent Drawer -->
+  <aside id="agent-drawer" class="drawer-closed fixed top-0 right-0 bottom-0 w-full max-w-sm z-50 glass-hud border-l border-slate-200 flex flex-col shadow-2xl">
+    <div id="drawer-content" class="flex-1 flex flex-col overflow-y-auto p-6"></div>
+  </aside>
+
+  <!-- Configure Dify Links Modal -->
+  <div id="config-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+    <div class="glass-hud rounded-2xl w-full max-w-lg border border-slate-200 overflow-hidden shadow-2xl">
+      <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between">
+        <div>
+          <h3 id="config-modal-title" class="text-base font-bold text-slate-900">Configure Dify Links — GYMADVISOR LTD</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Saved separately per company in your browser.</p>
+        </div>
+        <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-900 p-1 rounded-lg cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4 bg-white">
+        <div>
+          <label id="lbl-leo" class="block text-xs font-bold text-slate-800 mb-1.5">LEO — Chief of Staff &amp; Group Strategist</label>
+          <input id="input-url-leo" type="url" placeholder="https://udify.app/chat/..." class="w-full rounded-xl bg-slate-50 border border-slate-300 focus:border-slate-700 focus:outline-none px-3.5 py-2.5 text-xs text-slate-900 font-mono-tech" />
+        </div>
+        <div>
+          <label id="lbl-claire" class="block text-xs font-bold text-blue-700 mb-1.5">CLAIRE — Head of Finance</label>
+          <input id="input-url-claire" type="url" placeholder="https://udify.app/chat/..." class="w-full rounded-xl bg-slate-50 border border-slate-300 focus:border-blue-500 focus:outline-none px-3.5 py-2.5 text-xs text-slate-900 font-mono-tech" />
+        </div>
+        <div>
+          <label id="lbl-maya" class="block text-xs font-bold text-purple-700 mb-1.5">MAYA — Head of Brand, Content &amp; Authority</label>
+          <input id="input-url-maya" type="url" placeholder="https://udify.app/chat/..." class="w-full rounded-xl bg-slate-50 border border-slate-300 focus:border-purple-500 focus:outline-none px-3.5 py-2.5 text-xs text-slate-900 font-mono-tech" />
+        </div>
+        <div>
+          <label id="lbl-marcus" class="block text-xs font-bold text-emerald-700 mb-1.5">MARCUS — Head of Revenue &amp; Sales</label>
+          <input id="input-url-marcus" type="url" placeholder="https://udify.app/chat/..." class="w-full rounded-xl bg-slate-50 border border-slate-300 focus:border-emerald-500 focus:outline-none px-3.5 py-2.5 text-xs text-slate-900 font-mono-tech" />
+        </div>
+      </div>
+      <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2.5">
+        <button onclick="closeConfigModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer">Cancel</button>
+        <button onclick="saveDifyLinks()" class="px-5 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-md cursor-pointer">Save Links</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. LOGOS, PROMPTS & COMPANY DATA
+    // =========================================================================
+    const GYM_LOGO_URL = 'https://i.imgur.com/PkpARM1.png';
+    const JAKK_LOGO_URL = 'https://i.imgur.com/68t8aH8.png';
+    const JAKK_BLUE_HEX = '#38B6FF';
+
+    const GYM_SAM_PROMPT = `You are Sam, the Head of Operations & Delivery for GYMADVISOR LTD (UK sports & fitness, trading since 2012).
+
+- ACTIVE: Streamline client onboarding, check-in forms, scheduling, SOPs, and admin workflows for Online Coaching.
+- STANDBY: Hold the supplier PO, 3PL distribution centre, Amazon FBA prep (FNSKU, polybagging), freight, and reorder-point playbook ready whenever physical products are unpaused.`;
+
+    const JAKK_KARIM_PROMPT = `You are Karim, the Head of Trade Operations & Documentation for JAKK INTL (Dubai B2B steel brokering).
+
+- Prepare and double-check export paperwork: Commercial Invoices, Packing Lists, Bill of Lading (B/L) instructions, Certificates of Origin, and LC document checklists.
+- Coordinate production, inspection, and shipping timelines between China/India mills and global buyers.
+- Double-check HS codes, weights, container counts, and Incoterms (FOB/CIF/CFR).`;
+
+    const COMPANIES = {
+      gym: {
+        name: 'GYMADVISOR LTD',
+        storageKey: 'gymadvisor_dify_links_v2',
+        trimHex: 0x0f0f11,
+        accentCss: '#0f172a',
+        logoUrl: GYM_LOGO_URL,
+        roles: {
+          leo: { name: 'LEO', nav: 'Leo', role: 'Chief of Staff & Group Strategist', focus: 'Strategy, Priorities & Handoffs', responsibilities: ['Translate founder goals into weekly priorities.', 'Delegate briefs across Claire, Maya, Marcus, and Sam.', 'Protect coaching margins and recurring revenue.', 'Flag risks early across delivery and cash flow.'] },
+          claire: { name: 'CLAIRE', nav: 'Claire', role: 'Head of Finance', focus: 'MRR, Cash Flow & Tax Reserves', responsibilities: ['Track MRR, churn, client LTV, and net profit.', 'Build 13-week cash flow projections.', 'Set aside HMRC / Corporation Tax & VAT reserves.', 'Stress-test pricing tiers and ad spend.'] },
+          maya: { name: 'MAYA', nav: 'Maya', role: 'Head of Brand, Content & Authority', focus: 'Short-Form Video, Newsletters & Proof', responsibilities: ['Write hooks & scripts for IG Reels, TikTok & Shorts.', 'Draft weekly newsletters and lead magnets.', 'Turn client wins into repeatable content pillars.', 'Feed warm leads into Marcus’s sales pipeline.'] },
+          marcus: { name: 'MARCUS', nav: 'Marcus', role: 'Head of Revenue & Sales', focus: 'DM Flows, Calls & Renewals', responsibilities: ['Write high-converting DM follow-ups & call scripts.', 'Optimize coaching landing pages & FAQs.', 'Build renewal offers and client referral prompts.', 'Track lead-to-client conversion rate.'] },
+          sam: { name: 'SAM', nav: 'Sam', role: 'Head of Operations & Delivery', focus: 'Reserved / Standby Seat', responsibilities: ['Client onboarding SOPs & check-in workflows.', 'Scheduling & admin automation.', 'Standby playbook for future physical products (3PL/FBA).'], standbyPrompt: GYM_SAM_PROMPT }
+        }
+      },
+      jakk: {
+        name: 'JAKK INTL',
+        storageKey: 'jakk_intl_dify_links_v1',
+        trimHex: 0x38B6FF,
+        accentCss: '#38B6FF',
+        logoUrl: JAKK_LOGO_URL,
+        roles: {
+          leo: { name: 'TARIQ', nav: 'Tariq', role: 'Chief of Staff & Deal Strategist', focus: 'Deal Pipeline & Mill Strategy', responsibilities: ['Coordinate active RFQs and container deals.', 'Delegate outreach to Omar & 5% quotes to Layla.', 'Track weekly follow-ups across China/India mills.', 'Flag freight, lead-time, and LC risks early.'] },
+          claire: { name: 'LAYLA', nav: 'Layla', role: 'Head of Finance & Margin Protection', focus: '5% Margin, FOB/CIF & LC Risk', responsibilities: ['Calculate exact 5% margin quotes (FOB/CIF/CFR).', 'Factor in ocean freight, insurance, and LC fees.', 'Verify mill price changes before Proforma Invoices.', 'Flag buyer payment/credit risks early.'] },
+          maya: { name: 'NADIA', nav: 'Nadia', role: 'Head of Brand & Trade Trust', focus: 'Credibility Decks & LinkedIn Trust', responsibilities: ['Build company profile decks & capability statements.', 'Create spec sheets for pipe, welding & rebar.', 'Write LinkedIn authority posts & email signatures.', 'Supply Omar with buyer trust proof points.'] },
+          marcus: { name: 'OMAR', nav: 'Omar', role: 'Head of Sales & Cold Outreach', focus: 'Global Cold Emails & RFQ Follow-Up', responsibilities: ['Write short B2B cold email sequences worldwide.', 'Draft sharp RFQ responses gathering full specs.', 'Handle buyer objections professionally.', 'Route binding quotes to Layla for 5% check.'] },
+          sam: { name: 'KARIM', nav: 'Karim', role: 'Head of Trade Operations & Docs', focus: 'Reserved / Standby Seat', responsibilities: ['Commercial Invoices, Packing Lists & B/L instructions.', 'Certificates of Origin & LC document checklists.', 'Coordinate mill loading & vessel timelines.'], standbyPrompt: JAKK_KARIM_PROMPT }
+        }
+      }
+    };
+
+    const BASE_AGENTS = {
+      leo:    { id: 'leo',    status: 'ACTIVE',   colorHex: '#1e293b', skinHex: 0xf1c27d, hairHex: 0x2c1b18, shirtHex: 0x1e293b, pantsHex: 0x334155, badgeClass: 'bg-slate-100 text-slate-800 border-slate-300', dotClass: 'bg-slate-800', pos: [0, 0, -2.9], rotY: 0 },
+      claire: { id: 'claire', status: 'ACTIVE',   colorHex: '#2563eb', skinHex: 0xf1c27d, hairHex: 0x8b5a2b, shirtHex: 0x2563eb, pantsHex: 0x1e293b, badgeClass: 'bg-blue-50 text-blue-800 border-blue-200', dotClass: 'bg-blue-600', pos: [3.4, 0, -1.5], rotY: -Math.PI * 0.35 },
+      maya:   { id: 'maya',   status: 'ACTIVE',   colorHex: '#7e22ce', skinHex: 0xe0ac69, hairHex: 0x3b2314, shirtHex: 0x7e22ce, pantsHex: 0x1f2937, badgeClass: 'bg-purple-50 text-purple-800 border-purple-200', dotClass: 'bg-purple-600', pos: [-3.4, 0, 1.5], rotY: Math.PI * 0.65 },
+      marcus: { id: 'marcus', status: 'ACTIVE',   colorHex: '#059669', skinHex: 0x8d5524, hairHex: 0x111111, shirtHex: 0x059669, pantsHex: 0x1e293b, badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200', dotClass: 'bg-emerald-600', pos: [3.4, 0, 1.5], rotY: -Math.PI * 0.65 },
+      sam:    { id: 'sam',    status: 'RESERVED', colorHex: '#0284c7', skinHex: 0xffdbac, hairHex: 0x6b4423, shirtHex: 0x0284c7, pantsHex: 0x334155, badgeClass: 'bg-sky-50 text-sky-800 border-sky-300 border-dashed', dotClass: 'bg-sky-500', isHologram: true, pos: [-3.4, 0, -1.5], rotY: Math.PI * 0.35 }
+    };
+
+    let activeCompany = 'gym';
+    let currentAgentId = null;
+    let difyLinks = loadLinks();
+
+    function loadLinks() {
+      try {
+        const raw = localStorage.getItem(COMPANIES[activeCompany].storageKey);
+        return raw ? JSON.parse(raw) : { leo: '', claire: '', maya: '', marcus: '' };
+      } catch (e) {
+        return { leo: '', claire: '', maya: '', marcus: '' };
+      }
+    }
+
+    function getAgent(id) {
+      return { ...BASE_AGENTS[id], ...COMPANIES[activeCompany].roles[id] };
+    }
+
+    // =========================================================================
+    // 2. THREE.JS SCENE
+    // =========================================================================
+    let scene, camera, renderer, controls, clock;
+    let backWallCanvas, backWallCtx, backWallTexture;
+    let trimMatRef = null;
+    let tableTrimMatRef = null;
+    const clickableMeshes = [];
+    const agentAvatars = [];
+    const labelSprites = {};
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let hoveredAgentId = null;
+
+    const defaultCamPos = new THREE.Vector3(0, 14, 21);
+    const defaultTarget = new THREE.Vector3(0, 1.2, -1);
+    let cameraGoalPos = null;
+    let cameraGoalTarget = null;
+
+    function initScene() {
+      const container = document.getElementById('scene-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xe8eef5);
+      scene.fog = new THREE.Fog(0xe8eef5, 38, 95);
+
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+      camera.position.copy(defaultCamPos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.maxPolarAngle = Math.PI / 2 - 0.05;
+      controls.minDistance = 7;
+      controls.maxDistance = 42;
+      controls.target.copy(defaultTarget);
+
+      clock = new THREE.Clock();
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+      dirLight.position.set(14, 24, 16);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      const d = 18;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.35));
+
+      buildArenaEnvironment();
+      buildAgentStations();
+
+      renderer.domElement.addEventListener('pointermove', onPointerMove);
+      renderer.domElement.addEventListener('click', onPointerClick);
+      window.addEventListener('resize', onWindowResize);
+
+      animate();
+    }
+
+    function createBlueFloorTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 768;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#5EB6E4';
+      ctx.fillRect(0, 0, 1024, 768);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 3;
+      for (let y = 128; y < 768; y += 128) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(42, 42, 940, 684);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function drawBackWallBase() {
+      if (!backWallCtx) return;
+      const grad = backWallCtx.createLinearGradient(0, 0, 0, 768);
+      grad.addColorStop(0, '#f8fafc');
+      grad.addColorStop(1, '#ffffff');
+      backWallCtx.fillStyle = grad;
+      backWallCtx.fillRect(0, 0, 2048, 768);
+
+      backWallCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      backWallCtx.lineWidth = 4;
+      for (let x = 0; x <= 2048; x += 256) {
+        backWallCtx.beginPath(); backWallCtx.moveTo(x, 0); backWallCtx.lineTo(x, 768); backWallCtx.stroke();
+      }
+
+      backWallCtx.fillStyle = activeCompany === 'jakk' ? JAKK_BLUE_HEX : '#0f0f11';
+      backWallCtx.fillRect(0, 716, 2048, 52);
+    }
+
+    function applyLogoToWall(src) {
+      if (!backWallCtx || !backWallTexture) return;
+      drawBackWallBase();
+      backWallTexture.needsUpdate = true;
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        drawBackWallBase();
+        const maxW = activeCompany === 'jakk' ? 1100 : 560;
+        const aspect = img.naturalHeight / img.naturalWidth;
+        const targetH = Math.min(activeCompany === 'jakk' ? 500 : 190, maxW * aspect);
+        const drawW = targetH / aspect;
+        backWallCtx.drawImage(img, (2048 - drawW) / 2, (716 - targetH) / 2, drawW, targetH);
+        backWallTexture.needsUpdate = true;
+      };
+      img.onerror = () => {
+        drawBackWallBase();
+        backWallCtx.textAlign = 'center';
+        backWallCtx.textBaseline = 'middle';
+        if (activeCompany === 'jakk') {
+          backWallCtx.font = 'italic 900 150px Inter, Arial, sans-serif';
+          backWallCtx.fillStyle = '#0B0B3B';
+          backWallCtx.fillText('JAKK', 1024, 300);
+          backWallCtx.font = '700 44px Inter, Arial, sans-serif';
+          backWallCtx.fillStyle = JAKK_BLUE_HEX;
+          backWallCtx.fillText('INTERNATIONAL', 1024, 415);
+        } else {
+          backWallCtx.font = 'italic 900 96px Inter, Arial, sans-serif';
+          backWallCtx.fillStyle = '#0f0f11';
+          backWallCtx.fillText('GYMADVISOR', 1024, 360);
+        }
+        backWallTexture.needsUpdate = true;
+      };
+      img.src = src;
+    }
+
+    function createBackWallTexture() {
+      backWallCanvas = document.createElement('canvas');
+      backWallCanvas.width = 2048;
+      backWallCanvas.height = 768;
+      backWallCtx = backWallCanvas.getContext('2d');
+      backWallTexture = new THREE.CanvasTexture(backWallCanvas);
+      backWallTexture.encoding = THREE.sRGBEncoding;
+      applyLogoToWall(COMPANIES[activeCompany].logoUrl);
+      return backWallTexture;
+    }
+
+    function buildArenaEnvironment() {
+      const hallFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(140, 140),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.92 })
+      );
+      hallFloor.rotation.x = -Math.PI / 2;
+      hallFloor.position.y = -0.35;
+      hallFloor.receiveShadow = true;
+      scene.add(hallFloor);
+
+      const apron = new THREE.Mesh(
+        new THREE.BoxGeometry(25.2, 0.34, 19.2),
+        new THREE.MeshStandardMaterial({ color: 0xd6b98c, roughness: 0.72 })
+      );
+      apron.position.set(0, -0.17, 0);
+      apron.receiveShadow = true;
+      scene.add(apron);
+
+      const blueFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(20, 0.28, 14.5),
+        new THREE.MeshStandardMaterial({ map: createBlueFloorTexture(), roughness: 0.78 })
+      );
+      blueFloor.position.set(0, 0.04, 0);
+      blueFloor.receiveShadow = true;
+      scene.add(blueFloor);
+
+      trimMatRef = new THREE.MeshBasicMaterial({ color: new THREE.Color(COMPANIES.gym.trimHex).convertSRGBToLinear() });
+      const borders = [
+        { size: [22.8, 0.44, 1.3], pos: [0, 0.14, -7.9] },
+        { size: [22.8, 0.44, 1.3], pos: [0, 0.14, 7.9] },
+        { size: [1.4, 0.44, 14.5], pos: [-10.7, 0.14, 0] },
+        { size: [1.4, 0.44, 14.5], pos: [10.7, 0.14, 0] }
+      ];
+      borders.forEach(c => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(...c.size), trimMatRef);
+        m.position.set(...c.pos);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        scene.add(m);
+      });
+
+      [[-10.7, -7.9], [10.7, -7.9], [-10.7, 7.9], [10.7, 7.9]].forEach(([x, z]) => {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, 1.5), trimMatRef);
+        pad.position.set(x, 0.22, z);
+        pad.castShadow = true;
+        scene.add(pad);
+      });
+
+      const wallSidesMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 });
+      const wallFrontMat = new THREE.MeshStandardMaterial({ map: createBackWallTexture(), roughness: 0.8 });
+      const backWall = new THREE.Mesh(
+        new THREE.BoxGeometry(27, 9.2, 0.5),
+        [wallSidesMat, wallSidesMat, wallSidesMat, wallSidesMat, wallFrontMat, wallSidesMat]
+      );
+      backWall.position.set(0, 4.4, -9.8);
+      backWall.receiveShadow = true;
+      scene.add(backWall);
+
+      const trussMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.6 });
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const shadeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4, metalness: 0.3 });
+      [-6.5, 0, 6.5].forEach(zPos => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(28, 0.28, 0.28), trussMat);
+        beam.position.set(0, 10.6, zPos);
+        scene.add(beam);
+        [-7, 0, 7].forEach(xPos => {
+          const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.3, 8), trussMat);
+          cord.position.set(xPos, 9.95, zPos);
+          scene.add(cord);
+          const shade = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.42, 16, 1, true), shadeMat);
+          shade.position.set(xPos, 9.25, zPos);
+          scene.add(shade);
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), bulbMat);
+          bulb.position.set(xPos, 9.1, zPos);
+          scene.add(bulb);
+        });
+      });
+    }
+
+    function createLabelSprite(titleText, bgColor, textColor, isDashed = false, subtitleText = '') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 140;
+      const ctx = canvas.getContext('2d');
+      const pad = 10, w = 620, h = 120, r = 24;
+      ctx.beginPath();
+      ctx.moveTo(pad + r, pad);
+      ctx.lineTo(pad + w - r, pad);
+      ctx.quadraticCurveTo(pad + w, pad, pad + w, pad + r);
+      ctx.lineTo(pad + w, pad + h - r);
+      ctx.quadraticCurveTo(pad + w, pad + h, pad + w - r, pad + h);
+      ctx.lineTo(pad + r, pad + h);
+      ctx.quadraticCurveTo(pad, pad + h, pad, pad + h - r);
+      ctx.lineTo(pad, pad + r);
+      ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+      ctx.closePath();
+      ctx.fillStyle = bgColor;
+      ctx.fill();
+      if (isDashed) {
+        ctx.setLineDash([12, 8]);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = textColor;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.stroke();
+      }
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = textColor;
+      ctx.font = '800 36px Inter, Arial, sans-serif';
+      ctx.fillText(titleText, 320, 50);
+      ctx.font = '600 22px Inter, Arial, sans-serif';
+      ctx.globalAlpha = 0.92;
+      ctx.fillText(subtitleText, 320, 96);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sprite.scale.set(3.4, 0.74, 1);
+      sprite.renderOrder = 10;
+      return sprite;
+    }
+
+    function buildAgentStations() {
+      const tableWoodMat = new THREE.MeshStandardMaterial({ color: 0xede6d6, roughness: 0.55 });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.45 });
+      const chairMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+      const laptopBodyMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.6 });
+      const laptopScreenMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.25 });
+
+      const island = new THREE.Group();
+      island.position.set(0, 0.18, 0);
+      const islandTop = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 3.6), tableWoodMat);
+      islandTop.position.y = 0.95;
+      islandTop.castShadow = true;
+      islandTop.receiveShadow = true;
+      island.add(islandTop);
+
+      tableTrimMatRef = new THREE.MeshBasicMaterial({ color: new THREE.Color(COMPANIES.gym.trimHex).convertSRGBToLinear() });
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(5.66, 0.05, 3.66), tableTrimMatRef);
+      trim.position.y = 0.95;
+      island.add(trim);
+
+      [[-2.4, -1.4], [2.4, -1.4], [-2.4, 1.4], [2.4, 1.4]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.95, 10), legMat);
+        leg.position.set(lx, 0.475, lz);
+        leg.castShadow = true;
+        island.add(leg);
+      });
+
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.28, 16), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+      pot.position.set(0, 1.17, 0);
+      island.add(pot);
+      const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 1), new THREE.MeshStandardMaterial({ color: 0x2f855a }));
+      foliage.position.set(0, 1.46, 0);
+      island.add(foliage);
+      scene.add(island);
+
+      Object.keys(BASE_AGENTS).forEach((id, idx) => {
+        const agent = getAgent(id);
+        const station = new THREE.Group();
+        station.position.set(...agent.pos);
+        station.rotation.y = agent.rotY;
+
+        const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.62), chairMat);
+        chairSeat.position.set(0, 0.62, -0.05);
+        station.add(chairSeat);
+        const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.08), chairMat);
+        chairBack.position.set(0, 0.98, -0.34);
+        station.add(chairBack);
+        const chairPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.44, 8), legMat);
+        chairPole.position.set(0, 0.4, -0.05);
+        station.add(chairPole);
+        const chairBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.05, 16), legMat);
+        chairBase.position.set(0, 0.19, -0.05);
+        station.add(chairBase);
+
+        const laptopBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.03, 0.46), laptopBodyMat);
+        laptopBase.position.set(0, 1.22, 0.72);
+        laptopBase.userData.agentId = id;
+        station.add(laptopBase);
+        clickableMeshes.push(laptopBase);
+
+        const laptopLid = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.03), laptopScreenMat);
+        laptopLid.position.set(0, 1.43, 0.94);
+        laptopLid.rotation.x = -0.22;
+        laptopLid.userData.agentId = id;
+        station.add(laptopLid);
+        clickableMeshes.push(laptopLid);
+
+        const avatarGroup = new THREE.Group();
+        avatarGroup.position.set(0, 0.18, -0.05);
+        const isHolo = Boolean(agent.isHologram);
+        const skinMat = new THREE.MeshStandardMaterial({ color: agent.skinHex, roughness: 0.6, transparent: isHolo, opacity: isHolo ? 0.55 : 1 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: agent.hairHex, roughness: 0.75, transparent: isHolo, opacity: isHolo ? 0.55 : 1 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: agent.shirtHex, roughness: 0.65, transparent: isHolo, opacity: isHolo ? 0.52 : 1 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: agent.pantsHex, roughness: 0.75, transparent: isHolo, opacity: isHolo ? 0.52 : 1 });
+
+        [-0.14, 0.14].forEach(lx => {
+          const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.52), pantsMat);
+          thigh.position.set(lx, 0.55, 0.22);
+          thigh.userData.agentId = id;
+          avatarGroup.add(thigh);
+          clickableMeshes.push(thigh);
+          const shin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.18), pantsMat);
+          shin.position.set(lx, 0.3, 0.42);
+          shin.userData.agentId = id;
+          avatarGroup.add(shin);
+          clickableMeshes.push(shin);
+        });
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.32), shirtMat);
+        torso.position.set(0, 0.96, 0.02);
+        torso.userData.agentId = id;
+        avatarGroup.add(torso);
+        clickableMeshes.push(torso);
+
+        [-0.36, 0.36].forEach(ax => {
+          const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.42, 10), shirtMat);
+          upperArm.position.set(ax, 1.08, 0.1);
+          upperArm.rotation.x = 0.65;
+          avatarGroup.add(upperArm);
+          const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.38, 10), skinMat);
+          forearm.position.set(ax * 0.78, 0.98, 0.42);
+          forearm.rotation.x = Math.PI / 2 - 0.12;
+          avatarGroup.add(forearm);
+        });
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 24), skinMat);
+        head.position.set(0, 1.62, 0.04);
+        head.userData.agentId = id;
+        avatarGroup.add(head);
+        clickableMeshes.push(head);
+
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.255, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+        hair.position.set(0, 1.65, 0.01);
+        avatarGroup.add(hair);
+
+        const label = createLabelSprite(agent.name, isHolo ? 'rgba(255,255,255,0.94)' : agent.colorHex, isHolo ? '#0369a1' : '#FFFFFF', isHolo, agent.role);
+        label.position.set(0, 2.38, 0);
+        labelSprites[id] = label;
+        avatarGroup.add(label);
+
+        station.add(avatarGroup);
+        agentAvatars.push({ id, group: avatarGroup, baseY: 0.18, phase: idx * 1.15 });
+        scene.add(station);
+      });
+    }
+
+    // =========================================================================
+    // 3. COMPANY TOGGLE
+    // =========================================================================
+    function switchCompany(companyKey) {
+      if (!COMPANIES[companyKey] || companyKey === activeCompany) return;
+      activeCompany = companyKey;
+      const isJakk = companyKey === 'jakk';
+      const co = COMPANIES[companyKey];
+      difyLinks = loadLinks();
+
+      // Update Top Toggle Buttons
+      document.getElementById('toggle-gym').className = isJakk
+        ? 'px-3.5 py-1.5 rounded-xl text-xs font-extrabold tracking-tight text-slate-600 hover:text-slate-900 cursor-pointer transition'
+        : 'px-3.5 py-1.5 rounded-xl text-xs font-extrabold tracking-tight bg-slate-900 text-white shadow-sm cursor-pointer transition';
+      document.getElementById('toggle-jakk').className = isJakk
+        ? 'px-3.5 py-1.5 rounded-xl text-xs font-extrabold tracking-tight bg-[#38B6FF] text-white shadow-sm cursor-pointer transition'
+        : 'px-3.5 py-1.5 rounded-xl text-xs font-extrabold tracking-tight text-slate-600 hover:text-slate-900 cursor-pointer transition';
+
+      // Update Header (no DUBAI next to JAKK INTL)
+      document.getElementById('brand-icon').textContent = isJakk ? 'J' : 'G';
+      document.getElementById('brand-icon').style.background = isJakk ? JAKK_BLUE_HEX : '#0f172a';
+      document.getElementById('brand-title').innerHTML = isJakk
+        ? 'JAKK INTL'
+        : 'GYMADVISOR LTD <span class="ml-1 text-[10px] font-mono-tech font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200 align-middle">HQ</span>';
+
+      // Update 3D Arena Trim Color (black for GYMADVISOR, #38B6FF for JAKK INTL)
+      const c = new THREE.Color(co.trimHex).convertSRGBToLinear();
+      if (trimMatRef) trimMatRef.color.copy(c);
+      if (tableTrimMatRef) tableTrimMatRef.color.copy(c);
+
+      // Update Back Wall Logo
+      applyLogoToWall(co.logoUrl);
+
+      // Update 3D Desk Labels & Bottom Nav
+      Object.keys(BASE_AGENTS).forEach(id => {
+        const agent = getAgent(id);
+        const navEl = document.getElementById('nav-name-' + id);
+        if (navEl) navEl.textContent = agent.nav;
+
+        const oldLabel = labelSprites[id];
+        if (oldLabel && oldLabel.parent) {
+          const isHolo = Boolean(agent.isHologram);
+          const newLabel = createLabelSprite(agent.name, isHolo ? 'rgba(255,255,255,0.94)' : agent.colorHex, isHolo ? '#0369a1' : '#FFFFFF', isHolo, agent.role);
+          newLabel.position.copy(oldLabel.position);
+          oldLabel.parent.add(newLabel);
+          oldLabel.parent.remove(oldLabel);
+          labelSprites[id] = newLabel;
+        }
+      });
+
+      if (currentAgentId) openDrawer(currentAgentId);
+      showToast(`Switched to ${co.name}`);
+    }
+
+    // =========================================================================
+    // 4. INTERACTIONS, CAMERA & LOOP
+    // =========================================================================
+    function onPointerMove(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      hoveredAgentId = (hits.length > 0 && hits[0].object.userData.agentId) ? hits[0].object.userData.agentId : null;
+      renderer.domElement.style.cursor = hoveredAgentId ? 'pointer' : 'grab';
+    }
+
+    function onPointerClick(e) {
+      if (e.target !== renderer.domElement) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0 && hits[0].object.userData.agentId) focusAgent(hits[0].object.userData.agentId);
+    }
+
+    function focusAgent(agentId) {
+      const agent = getAgent(agentId);
+      if (!agent) return;
+      openDrawer(agentId);
+      cameraGoalTarget = new THREE.Vector3(agent.pos[0], 1.6, agent.pos[2]);
+      const offsetX = agent.pos[0] > 0 ? 4.2 : (agent.pos[0] < 0 ? -4.2 : 0);
+      cameraGoalPos = new THREE.Vector3(agent.pos[0] + offsetX, 6.4, agent.pos[2] + 8.5);
+    }
+
+    function resetCamera() {
+      cameraGoalPos = defaultCamPos.clone();
+      cameraGoalTarget = defaultTarget.clone();
+      closeDrawer();
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+      agentAvatars.forEach(item => {
+        const isHovered = hoveredAgentId === item.id;
+        item.group.position.y = item.baseY + Math.sin(elapsed * 2.1 + item.phase) * 0.08 + (isHovered ? 0.16 : 0);
+        const s = isHovered ? 1.06 : 1.0;
+        item.group.scale.lerp(new THREE.Vector3(s, s, s), 0.12);
+      });
+      if (cameraGoalPos && cameraGoalTarget) {
+        camera.position.lerp(cameraGoalPos, 0.07);
+        controls.target.lerp(cameraGoalTarget, 0.07);
+        if (camera.position.distanceTo(cameraGoalPos) < 0.08) {
+          cameraGoalPos = null;
+          cameraGoalTarget = null;
+        }
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 5. DRAWER & CONFIG MODAL
+    // =========================================================================
+    function openDrawer(agentId) {
+      const agent = getAgent(agentId);
+      const co = COMPANIES[activeCompany];
+      currentAgentId = agentId;
+      const url = difyLinks[agentId] || '';
+
+      document.getElementById('drawer-content').innerHTML = `
+        <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-200">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-[10px] font-mono-tech font-semibold px-2 py-0.5 rounded-full border ${agent.badgeClass} mb-2">
+              <span class="w-1.5 h-1.5 rounded-full ${agent.dotClass}"></span>
+              ${agent.status}
+            </span>
+            <h2 class="text-xl font-black text-slate-900 tracking-wide">${agent.name}</h2>
+            <p class="text-xs font-medium text-slate-600 mt-0.5">${agent.role}</p>
+            <p class="text-[11px] font-mono-tech font-semibold mt-1" style="color:${co.accentCss}">${agent.focus}</p>
+          </div>
+          <button onclick="closeDrawer()" class="text-slate-500 hover:text-slate-900 p-1.5 rounded-lg bg-slate-100 border border-slate-200 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="py-5 flex-1 space-y-5">
+          <div>
+            <h3 class="text-[11px] font-mono-tech font-bold uppercase tracking-wider text-slate-500 mb-2.5">Key Responsibilities</h3>
+            <ul class="space-y-2">
+              ${agent.responsibilities.map(item => `
+                <li class="flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed">
+                  <span class="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style="background:${agent.colorHex}"></span>
+                  <span>${item}</span>
+                </li>`).join('')}
+            </ul>
+          </div>
+          ${agent.isHologram ? `
+            <div class="rounded-xl bg-sky-50 border border-sky-300 border-dashed p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-mono-tech font-bold text-sky-900">RESERVED SEAT</span>
+                <button onclick="copyStandbyPrompt()" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-[10px] font-mono-tech font-semibold text-white cursor-pointer">Copy Prompt</button>
+              </div>
+              <pre class="max-h-40 overflow-y-auto rounded-lg bg-white border border-sky-200 p-2.5 text-[10px] font-mono-tech text-slate-700 whitespace-pre-wrap">${agent.standbyPrompt}</pre>
+            </div>
+          ` : `
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-mono-tech font-bold text-slate-700">DIFY WEB APP URL</span>
+                <button onclick="openConfigModal()" class="text-[11px] font-semibold text-slate-700 hover:underline cursor-pointer">Edit Link</button>
+              </div>
+              ${url ? `
+                <p class="text-[11px] font-mono-tech text-slate-600 truncate bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">${url}</p>
+                <a href="${url}" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 flex items-center justify-center gap-2 shadow-md transition">Open Dify Agent &rarr;</a>
+              ` : `
+                <p class="text-[11px] text-slate-500">No Dify URL saved for ${agent.name} yet.</p>
+                <button onclick="openConfigModal()" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 flex items-center justify-center gap-2 cursor-pointer transition">+ Add ${agent.name}'s Dify Link</button>
+              `}
+            </div>
+          `}
+        </div>
+        <div class="pt-4 border-t border-slate-200 flex items-center justify-between text-[10px] font-mono-tech text-slate-500">
+          <span>${co.name}</span>
+          <span>${agent.name}_STATION</span>
+        </div>
+      `;
+      const drawer = document.getElementById('agent-drawer');
+      drawer.classList.remove('drawer-closed');
+      drawer.classList.add('drawer-open');
+    }
+
+    function closeDrawer() {
+      const drawer = document.getElementById('agent-drawer');
+      drawer.classList.remove('drawer-open');
+      drawer.classList.add('drawer-closed');
+    }
+
+    function copyStandbyPrompt() {
+      const text = getAgent('sam').standbyPrompt || '';
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Standby prompt copied!');
+      } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function openConfigModal() {
+      const co = COMPANIES[activeCompany];
+      document.getElementById('config-modal-title').textContent = `Configure Dify Links — ${co.name}`;
+      document.getElementById('lbl-leo').textContent = `${co.roles.leo.name} — ${co.roles.leo.role}`;
+      document.getElementById('lbl-claire').textContent = `${co.roles.claire.name} — ${co.roles.claire.role}`;
+      document.getElementById('lbl-maya').textContent = `${co.roles.maya.name} — ${co.roles.maya.role}`;
+      document.getElementById('lbl-marcus').textContent = `${co.roles.marcus.name} — ${co.roles.marcus.role}`;
+      document.getElementById('input-url-leo').value = difyLinks.leo || '';
+      document.getElementById('input-url-claire').value = difyLinks.claire || '';
+      document.getElementById('input-url-maya').value = difyLinks.maya || '';
+      document.getElementById('input-url-marcus').value = difyLinks.marcus || '';
+      const modal = document.getElementById('config-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfigModal() {
+      const modal = document.getElementById('config-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveDifyLinks() {
+      difyLinks = {
+        leo: document.getElementById('input-url-leo').value.trim(),
+        claire: document.getElementById('input-url-claire').value.trim(),
+        maya: document.getElementById('input-url-maya').value.trim(),
+        marcus: document.getElementById('input-url-marcus').value.trim()
+      };
+      try {
+        localStorage.setItem(COMPANIES[activeCompany].storageKey, JSON.stringify(difyLinks));
+      } catch (e) {}
+      closeConfigModal();
+      if (currentAgentId) openDrawer(currentAgentId);
+      showToast(`Saved ${COMPANIES[activeCompany].name} links.`);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = msg;
+      document.getElementById('toast-dot').style.background = COMPANIES[activeCompany].accentCss;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.remove('opacity-0'), 10);
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0');
+        setTimeout(() => toast.classList.add('hidden'), 300);
+      }, 2500);
+    }
+
+    window.addEventListener('load', initScene);
+  </script>
+</body>
+</html>
